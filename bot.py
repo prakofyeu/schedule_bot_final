@@ -3,7 +3,7 @@ from fastapi import FastAPI, Request
 from dotenv import load_dotenv
 from telegram import Update, Bot
 from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
-from crud import get_task_by_date, create_task, get_all_users
+from crud import *
 from datetime import datetime, date, time
 
 load_dotenv()
@@ -39,11 +39,19 @@ async def send_daily_schedule():
     today = date.today()
     users = await get_all_users()
     for user_id in users:
+        message = ""
+        tasks = await find_overdue(user_id)
+        if tasks:
+            message = "Просроченные задачи на сегодня\n\n"
+            for task in tasks:
+                message += f"{task.name}" + "\n"
+                message += f"{task.time}" + "\n\n"
+                
         tasks = await get_task_by_date(user_id, today)
         if not tasks:
-            message = "сегодня нет задач "
+            message += "сегодня нет задач "
         else:
-            message = "Задачи на сегодня\n\n"
+            message += "Задачи на сегодня\n\n"
             for task in tasks:
                 message += f"{task.name}" + "\n"
                 message += f"{task.time}" + "\n\n"
@@ -90,6 +98,30 @@ async def add_task(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
     except Exception as e:
         await update.message.reply_text(f"ты вызвал ошибку {e}")
+   
+        
+async def done(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.args:
+        await update.message.reply_text("ты не указал название")
+        return
+    task_name = " ".join(context.args)
+    tasks = await find_by_name(update.effective_user.id, task_name)
+    
+    if not tasks:
+        await update.message.reply_text("задач с таким именем нет")
+        return
+    
+    if len(tasks) > 1:
+        message = "С таким названием нашлось неколько задач: \n\n"
+        for task in tasks:
+            message += f"{task.name}\n{task.date}\n{task.time}\n"
+            message += "уточни название задачи"
+            await update.message.reply_text(message)
+            return
+
+    task = tasks[0]
+    await mark_completed(task)
+    await update.message.reply_text("Задача выполнена")
   
   
 
